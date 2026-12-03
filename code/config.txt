@@ -1,0 +1,82 @@
+[Run]
+is_test = 0
+is_train = 1
+device-x = gpu
+device = cuda:0
+dict_dir = ./
+word_freq_cutoff = 1
+model_dir = ./
+ext_word_emb_full_path = /home/hejianghui/data/giga.bin
+ext_word_dict_full_path = /home/hejianghui/data/extwords.txt
+inst_num_max = -1
+max_bucket_num = 1
+sent_num_one_batch = 15
+word_num_one_batch = -1
+is_shared_lstm = 0
+is_gate_lstm = 0
+is_diff_loss = 0
+is_domain_emb = 0
+is_adversary = 0
+is_use_kan = 0
+is_use_mlp = 1
+is_multi = 0
+is_charlstm = 1
+use_lstm_encoder = 0
+is_align_train = 0
+
+[Test]
+model_eval_num = 0
+
+[Train]
+data_dir = /home/hejianghui/paper-2/basemodel-pre=300-mha-add-shuffle-base/data
+train_files = %(data_dir)s/zh.conllu:%(data_dir)s/en.conllu:%(data_dir)s/vi.conllu
+dev_files = /home/hejianghui/data/tgt/vi_vtb-ud-dev.conllu
+test_files = /home/hejianghui/data/tgt/vi_vtb-ud-test.conllu
+unlabel_train_files = /home/liying/parser/data/ud/unlabal/vi-unlabel-train.txt
+
+
+is_dictionary_exist = 1
+train_max_eval_num = 1000
+save_model_after_eval_num = 1
+train_stop_after_eval_num_no_improve = 100
+eval_every_update_step_num = 112
+is_continue = 0
+
+[Network]
+lstm_layer_num = 3
+word_emb_dim = 100
+tag_emb_dim = 100
+domain_emb_dim = 8
+domain_size = 2
+emb_dropout_ratio = 0.33
+lstm_hidden_dim = 400
+lstm_input_dropout_ratio = 0.33
+lstm_hidden_dropout_ratio_for_next_timestamp = 0.33
+mlp_output_dim_arc = 500
+mlp_output_dim_rel = 100
+mlp_input_dropout_ratio = 0.33
+mlp_output_dropout_ratio = 0.33
+encoder_model_path = /home/hejianghui/xlm-roberta-base
+encoder_model_type = xlm-roberta
+encoder_hidden_size = 768
+encoder_layer_num = 4
+encoder_output_dim = 768
+encoder_finetune = 1
+use_en_aux_encoder = 0
+en_aux_model_path =
+en_aux_model_type = auto
+en_aux_hidden_size = 768
+en_aux_layer_num = 4
+en_aux_finetune = 1
+en_aux_domain_id = 2
+
+[Optimizer]
+learning_rate = 1e-4
+decay = .7
+decay_steps = 5000
+beta_1 = .9
+beta_2 = .98
+epsilon = 1e-12
+clip = 5.0
+adversary_lambda_loss = 0.1
+diff_bate_loss = 0.01

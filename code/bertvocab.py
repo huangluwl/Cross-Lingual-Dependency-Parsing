@@ -1,0 +1,139 @@
+from transformers import AutoTokenizer
+import unicodedata
+import torch
+
+
+def _is_whitespace(char):
+    """Checks whether `chars` is a whitespace character."""
+    # \t, \n, and \r are technically contorl characters but we treat them
+    # as whitespace since they are generally considered as such.
+    if char == " " or char == "\t" or char == "\n" or char == "\r":
+        return True
+    cat = unicodedata.category(char)
+    if cat == "Zs":
+        return True
+    return False
+
+
+def _is_control(char):
+    """Checks whether `chars` is a control character."""
+    # These are technically control characters but we count them as whitespace
+    # characters.
+    if char == "\t" or char == "\n" or char == "\r":
+        return False
+    cat = unicodedata.category(char)
+    if cat.startswith("C"):
+        return True
+    return False
+
+
+def _is_punctuation(char):
+    """Checks whether `chars` is a punctuation character."""
+    cp = ord(char)
+    # We treat all non-letter/number ASCII as punctuation.
+    # Characters such as "^", "$", and "`" are not in the Unicode
+    # Punctuation class but we treat them as punctuation anyways, for
+    # consistency.
+    if (
+            (cp >= 33 and cp <= 47)
+            or (cp >= 58 and cp <= 64)
+            or (cp >= 91 and cp <= 96)
+            or (cp >= 123 and cp <= 126)
+    ):
+        return True
+    cat = unicodedata.category(char)
+    if cat.startswith("P"):
+        return True
+    return False
+
+
+def _clean_text(text):
+    output = []
+    for char in text:
+        cp = ord(char)
+        if cp == 0 or cp == 0xFFFD or _is_control(char):
+            continue
+        if _is_whitespace(char):
+            output.append(" ")
+        else:
+            output.append(char)
+    return "".join(output)
+
+
+def judge_ignore(word):
+    if len(_clean_text(word)) == 0:
+        return True
+    for char in word:
+        cp = ord(char)
+        if cp == 0 or cp == 0xFFFD or _is_control(char):
+            return True
+    return False
+
+
+def flatten(list_of_lists):
+    for list in list_of_lists:
+        for item in list:
+            yield item
+
+
+class Vocab(object):
+    def __init__(self, bert_vocab_path):
+        self.tokenizer = AutoTokenizer.from_pretrained(bert_vocab_path)
+        self.cls_token = self._resolve_special_token('cls_token', 'bos_token')
+        self.sep_token = self._resolve_special_token('sep_token', 'eos_token')
+        self.pad_token = self._resolve_special_token('pad_token')
+        self.unk_token = self._resolve_special_token('unk_token')
+
+        if self.tokenizer.pad_token is None and self.pad_token is not None:
+            self.tokenizer.pad_token = self.pad_token
+
+    def _resolve_special_token(self, *attr_names):
+        for attr_name in attr_names:
+            token = getattr(self.tokenizer, attr_name, None)
+            if token is not None:
+                return token
+        return None
+
+    def _tokenize_one_token(self, token):
+        if judge_ignore(token):
+            if self.pad_token is not None:
+                return [self.pad_token]
+            if self.unk_token is not None:
+                return [self.unk_token]
+            return ['']
+
+        pieces = self.tokenizer.tokenize(token)
+        if len(pieces) == 0:
+            if self.unk_token is not None:
+                return [self.unk_token]
+            return [token]
+        return pieces
+
+    def convert_tokens_to_ids(self, tokens):
+        token_ids = self.tokenizer.convert_tokens_to_ids(tokens)
+        ids = torch.tensor(token_ids, dtype=torch.long)
+        mask = torch.ones(len(ids), dtype=torch.long)
+        return ids, mask
+
+    def subword_tokenize(self, tokens):
+        subwords = [self._tokenize_one_token(token) for token in tokens]
+        prefix = [self.cls_token] if self.cls_token is not None else []
+        suffix = [self.sep_token] if self.sep_token is not None else []
+        subword_lengths = [len(prefix)] + list(map(len, subwords)) + [len(suffix)]
+        subwords = prefix + list(flatten(subwords)) + suffix
+        token_start_idxs = torch.cumsum(torch.tensor([0] + subword_lengths[:-1]), dim=0)
+        return subwords, token_start_idxs
+
+    def subword_tokenize_to_ids(self, tokens):
+        subwords, token_start_idxs = self.subword_tokenize(tokens)
+        subword_ids, mask = self.convert_tokens_to_ids(subwords)
+        token_starts = torch.zeros(len(subword_ids), dtype=torch.bool)
+        token_starts[token_start_idxs] = 1
+        return subword_ids, mask, token_starts
+
+    def tokenize(self, tokens):
+        subwords = [self._tokenize_one_token(token) for token in tokens]
+        prefix = [self.cls_token] if self.cls_token is not None else []
+        suffix = [self.sep_token] if self.sep_token is not None else []
+        subwords = prefix + list(flatten(subwords)) + suffix
+        return subwords
